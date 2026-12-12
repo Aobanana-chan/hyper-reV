@@ -2,12 +2,15 @@
 #include <boot_info.hpp>
 #include <array.hpp>
 #include <crt.hpp>
+#include <intrin.h>
 
 namespace
 {
 	constexpr std::size_t vmcb_gadget_size = 27;
 
 	cstd::array<std::uint8_t, vmcb_gadget_size> vmcb_gadget;
+
+	bool nested = false;
 
 	void setup_vmcb_gadget(const std::uint8_t* const gadget)
 	{
@@ -31,11 +34,36 @@ namespace
 			*end_loc = 0xC3; // ret
 		}
 	}
+
+	// detects whether another (outer) hypervisor is below us, which is the case
+	// whenever we get loaded inside a vm with nested virtualization enabled
+	bool detect_nested_hypervisor() noexcept
+	{
+		int regs[4]{};
+
+		__cpuid(regs, 1);
+		if ((regs[2] & (1 << 31)) == 0)
+			return false;
+
+		// "Microsoft Hv" vendor leaf, only the outer hypervisor serves this
+		__cpuid(regs, 0x40000000);
+
+		return regs[1] == 0x7263694D /*Micr*/ &&
+		       regs[2] == 0x666F736F /*osof*/ &&
+		       regs[3] == 0x76482074 /*t Hv*/;
+	}
 }
 
 void amd::init(const boot_info& bi)
 {
 	setup_vmcb_gadget(bi.vmcb_gadget);
+
+	nested = detect_nested_hypervisor();
+}
+
+bool amd::nested_hypervisor()
+{
+	return nested;
 }
 
 struct vmcb* amd::vmcb()

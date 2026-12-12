@@ -71,10 +71,8 @@ namespace
 
         if (file_info->name().contains(L"winload.efi"))
         {
-            if (winload::place_hooks(*img))
-                LOG(L"successfully placed winload hooks");
-            else
-                LOG("failed to place winload hooks");
+            if (img && *img)
+                winload::place_hooks(*img);
         }
         else
         {
@@ -90,7 +88,9 @@ namespace
         const auto load_pe_img = sig::load_pe_img.find(img);
 
         if (!load_pe_img)
+        {
             return efi::not_found;
+        }
 
         load_pe_image_hk = hook::create(load_pe_img, reinterpret_cast<void*>(&load_pe_image_detour));
 

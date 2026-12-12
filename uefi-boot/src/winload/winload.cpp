@@ -19,9 +19,22 @@ namespace
 		const auto ret_val = load_pe_image_hk.target<load_pe_img_fn>()(file_info, a2, img, img_size, a5, a6, a7, a8, a9, a10,
 		                                                                a11, a12, a13, a14, a15);
 
-		if (file_info->name().contains(L"hvloader"))
+		if (file_info && file_info->raw_file_name && file_info->name().contains(L"hvloader"))
 		{
-			hvloader::place_hooks(*img);
+			// hvloader gets preloaded as a data image first, hooking that copy
+			// would patch a throwaway buffer instead of the executing image
+			constexpr std::uint64_t preload_flag = 0x800000;
+
+			if ((a11 & preload_flag) != 0)
+			{
+				load_pe_image_hk.enable();
+				return ret_val;
+			}
+
+			if (img && *img)
+				hvloader::place_hooks(*img);
+			else
+				load_pe_image_hk.enable();
 		}
 		else
 		{

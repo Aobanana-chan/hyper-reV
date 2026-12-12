@@ -2,6 +2,8 @@
 #include "arch.hpp"
 #include "amd_def.hpp"
 
+extern "C" std::uint64_t amd_hv_vmmcall(std::uint64_t rcx, std::uint64_t rdx, std::uint64_t r8);
+
 struct amd
 {
 	using slat_pte       = pte_64;
@@ -151,9 +153,20 @@ struct amd
 		vmcb()->control.nested_cr3 = cr3;
 		vmcb()->control.clean.nested_paging = 0;
 	}
+	static bool nested_hypervisor();
+
 	static void flush_slat_cache()
 	{
-		vmcb()->control.tlb_control = tlb_control::flush_entire_tlb;
+		auto* const vm = vmcb();
+		vm->control.tlb_control = tlb_control::flush_guest_tlb_entries;
+		vm->control.clean.nested_paging = 0;
+
+		// when this hypervisor itself runs as a guest (nested virtualization,
+		// e.g. vbs/hvci inside a vm) the outer hypervisor also caches the
+		// combined nested translations. tlb_control is local only, so ask the
+		// outer hypervisor to drop every translation of our nested cr3.
+		if (nested_hypervisor())
+			amd_hv_vmmcall(0x000100AFull, vm->control.nested_cr3.flags, 0);
 	}
 
 	static struct slat_violation slat_violation()

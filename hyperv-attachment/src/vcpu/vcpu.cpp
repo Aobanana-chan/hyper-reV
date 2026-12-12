@@ -1,23 +1,27 @@
 #include "vcpu.hpp"
+#include <array.hpp>
 #include <boot_info.hpp>
-#include <vector.hpp>
 #include <intrin.h>
 
 namespace
 {
+	constexpr std::size_t max_vcpus = 256;
+
 	std::uint32_t curr_cpu_id_gs_off = 0;
-	cstd::vector<vcpu> vcpus;
+	cstd::array<vcpu, max_vcpus> vcpus;
+	cstd::atomic<std::size_t> vcpu_count{ 0 };
 }
 
 void vcpu::init(const boot_info& bi)
 {
 	curr_cpu_id_gs_off = bi.curr_cpu_id_gs_off;
-	vcpus.resize(bi.cpu_count);
+	const auto initial = bi.cpu_count < max_vcpus ? bi.cpu_count : max_vcpus;
+	vcpu_count.store(initial, cstd::memory_order::relaxed);
 }
 
 std::size_t vcpu::count()
 {
-	return vcpus.size();
+	return vcpu_count.load(cstd::memory_order::relaxed);
 }
 
 std::size_t vcpu::curr_id()
@@ -34,10 +38,19 @@ bool vcpu::is_bsp()
 
 vcpu& vcpu::curr()
 {
-	return vcpus[curr_id()];
+	const auto id = curr_id();
+	const auto safe_id = id < max_vcpus ? id : 0;
+
+	auto known = vcpu_count.load(cstd::memory_order::relaxed);
+	while (safe_id + 1 > known &&
+	       !vcpu_count.compare_exchange_weak(known, safe_id + 1))
+	{
+	}
+
+	return vcpus[safe_id];
 }
 
 vcpu& vcpu::get(const std::size_t id)
 {
-	return vcpus[id];
+	return vcpus[id < max_vcpus ? id : 0];
 }
