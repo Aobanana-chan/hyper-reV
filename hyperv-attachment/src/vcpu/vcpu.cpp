@@ -5,7 +5,7 @@
 
 namespace
 {
-	constexpr std::size_t max_vcpus = 256;
+	constexpr std::size_t max_vcpus = 512;
 
 	std::uint32_t curr_cpu_id_gs_off = 0;
 	cstd::array<vcpu, max_vcpus> vcpus;
@@ -24,8 +24,16 @@ std::size_t vcpu::count()
 	return vcpu_count.load(cstd::memory_order::relaxed);
 }
 
+std::size_t vcpu::max_count()
+{
+	return max_vcpus;
+}
+
 std::size_t vcpu::curr_id()
 {
+	if (!curr_cpu_id_gs_off)
+		return 0;
+
 	return __readgsdword(curr_cpu_id_gs_off);
 }
 

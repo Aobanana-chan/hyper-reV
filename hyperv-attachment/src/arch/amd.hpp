@@ -154,11 +154,14 @@ struct amd
 		vmcb()->control.clean.nested_paging = 0;
 	}
 	static bool nested_hypervisor();
+	static bool flush_by_asid();
 
 	static void flush_slat_cache()
 	{
 		auto* const vm = vmcb();
-		vm->control.tlb_control = tlb_control::flush_guest_tlb_entries;
+		vm->control.tlb_control = flush_by_asid()
+			? tlb_control::flush_guest_tlb_entries
+			: tlb_control::flush_entire_tlb;
 		vm->control.clean.nested_paging = 0;
 
 		// when this hypervisor itself runs as a guest (nested virtualization,
@@ -166,7 +169,7 @@ struct amd
 		// combined nested translations. tlb_control is local only, so ask the
 		// outer hypervisor to drop every translation of our nested cr3.
 		if (nested_hypervisor())
-			amd_hv_vmmcall(0x000100AFull, vm->control.nested_cr3.flags, 0);
+			amd_hv_vmmcall(0x000100AFull, vm->control.nested_cr3.flags & ~page_mask, 0);
 	}
 
 	static struct slat_violation slat_violation()

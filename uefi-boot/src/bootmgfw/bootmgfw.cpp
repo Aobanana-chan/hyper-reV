@@ -69,10 +69,12 @@ namespace
         const auto ret_val = load_pe_image_hk.target<load_pe_img_fn>()(file_info, a2, img, img_size, a5, a6, a7, a8, a9, a10,
                                                                  a11, a12, a13, a14, a15);
 
-        if (file_info->name().contains(L"winload.efi"))
+        if (file_info && file_info->raw_file_name && file_info->name().contains(L"winload.efi"))
         {
-            if (img && *img)
+            if (static_cast<std::int32_t>(ret_val) >= 0 && img && *img)
                 winload::place_hooks(*img);
+            else
+                load_pe_image_hk.enable();
         }
         else
         {

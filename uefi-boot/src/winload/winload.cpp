@@ -23,15 +23,15 @@ namespace
 		{
 			// hvloader gets preloaded as a data image first, hooking that copy
 			// would patch a throwaway buffer instead of the executing image
-			constexpr std::uint64_t preload_flag = 0x800000;
+			constexpr std::uint32_t preload_flag = 0x800000;
 
-			if ((a11 & preload_flag) != 0)
+			if ((static_cast<std::uint32_t>(a11) & preload_flag) != 0)
 			{
 				load_pe_image_hk.enable();
 				return ret_val;
 			}
 
-			if (img && *img)
+			if (static_cast<std::int32_t>(ret_val) >= 0 && img && *img)
 				hvloader::place_hooks(*img);
 			else
 				load_pe_image_hk.enable();

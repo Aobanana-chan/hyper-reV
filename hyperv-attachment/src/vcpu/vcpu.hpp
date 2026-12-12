@@ -5,7 +5,7 @@
 
 struct boot_info;
 
-struct vcpu
+struct alignas(64) vcpu
 {
 	vcpu() = default;
 	vcpu(vcpu&& other) noexcept : flush_needed(other.flush_needed.load()) {}
@@ -14,6 +14,7 @@ struct vcpu
 	static void init(const boot_info& bi);
 
 	static std::size_t count();
+	static std::size_t max_count();
 	static std::size_t curr_id();
 	static bool is_bsp();
 	static vcpu& curr();

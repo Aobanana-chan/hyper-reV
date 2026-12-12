@@ -5,11 +5,57 @@
 #include "../../arch/current.hpp"
 #include "../../mem/alloc/page.hpp"
 #include "../../mem/map.hpp"
+#include "../../vcpu/vcpu.hpp"
 #include "cache.hpp"
+#include <array.hpp>
 
 namespace
 {
 	constexpr phys_addr large_page_2mb_mask = (1ULL << large_page_shift) - 1;
+
+	constexpr std::size_t retired_pt_cap = 16;
+	cstd::array<void*, retired_pt_cap> retired_pts{};
+	std::size_t retired_pt_head = 0;
+
+	bool any_flush_pending() noexcept
+	{
+		bool pending = false;
+
+		vcpu::foreach([&pending](vcpu& cpu, std::size_t)
+		{
+			if (cpu.flush_needed.load(cstd::memory_order::relaxed))
+				pending = true;
+		});
+
+		return pending;
+	}
+
+	void drain_retired_pts_if_safe() noexcept
+	{
+		if (any_flush_pending())
+			return;
+
+		for (auto& slot : retired_pts)
+		{
+			if (slot)
+			{
+				mem::page::free(slot);
+				slot = nullptr;
+			}
+		}
+	}
+
+	void retire_pt(void* const pt) noexcept
+	{
+		if (!pt)
+			return;
+
+		if (retired_pts[retired_pt_head])
+			mem::page::free(retired_pts[retired_pt_head]);
+
+		retired_pts[retired_pt_head] = pt;
+		retired_pt_head = (retired_pt_head + 1) % retired_pt_cap;
+	}
 
 	bool hook_in_merge_range(const phys_addr gpa) noexcept
 	{
@@ -56,6 +102,8 @@ bool slat::hook::add(const phys_addr gpa, const phys_addr shadow_hpa) noexcept
 	{
 		cstd::lock_guard guard(hook::mtx);
 
+		drain_retired_pts_if_safe();
+
 		auto* orig_pte = cr3::find_split_leaf(cr3::hyperv, gpa);
 		if (!orig_pte)
 			return false;
@@ -85,6 +133,8 @@ bool slat::hook::remove(const phys_addr gpa) noexcept
 	{
 		cstd::lock_guard guard(hook::mtx);
 
+		drain_retired_pts_if_safe();
+
 		list.remove_if([gpa, &found](const info& entry)
 		{
 			if (entry.gpa != gpa)
@@ -106,8 +156,14 @@ bool slat::hook::remove(const phys_addr gpa) noexcept
 
 		if (found && !hook_in_merge_range(gpa))
 		{
-			cr3::merge(cr3::hyperv, gpa);
-			cr3::merge(cr3::shadow, gpa);
+			void* hyperv_pt = nullptr;
+			void* shadow_pt = nullptr;
+
+			if (cr3::merge(cr3::hyperv, gpa, &hyperv_pt))
+				retire_pt(hyperv_pt);
+
+			if (cr3::merge(cr3::shadow, gpa, &shadow_pt))
+				retire_pt(shadow_pt);
 		}
 	}
 

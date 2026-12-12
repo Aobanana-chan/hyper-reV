@@ -11,9 +11,13 @@ namespace
 	cstd::array<std::uint8_t, vmcb_gadget_size> vmcb_gadget;
 
 	bool nested = false;
+	bool has_flush_by_asid = false;
 
 	void setup_vmcb_gadget(const std::uint8_t* const gadget)
 	{
+		if (!gadget)
+			return;
+
 		constexpr std::uint32_t gadget_end = 23;
 
 		const auto end_loc = vmcb_gadget.data() + gadget_end;
@@ -52,6 +56,18 @@ namespace
 		       regs[2] == 0x666F736F /*osof*/ &&
 		       regs[3] == 0x76482074 /*t Hv*/;
 	}
+
+	bool detect_flush_by_asid() noexcept
+	{
+		int regs[4]{};
+
+		__cpuid(regs, static_cast<int>(0x80000000u));
+		if (static_cast<std::uint32_t>(regs[0]) < 0x8000000Au)
+			return false;
+
+		__cpuid(regs, static_cast<int>(0x8000000Au));
+		return (static_cast<std::uint32_t>(regs[3]) & (1u << 6)) != 0;
+	}
 }
 
 void amd::init(const boot_info& bi)
@@ -59,11 +75,17 @@ void amd::init(const boot_info& bi)
 	setup_vmcb_gadget(bi.vmcb_gadget);
 
 	nested = detect_nested_hypervisor();
+	has_flush_by_asid = detect_flush_by_asid();
 }
 
 bool amd::nested_hypervisor()
 {
 	return nested;
+}
+
+bool amd::flush_by_asid()
+{
+	return has_flush_by_asid;
 }
 
 struct vmcb* amd::vmcb()

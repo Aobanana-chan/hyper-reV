@@ -14,6 +14,18 @@ extern "C" {
 
 namespace
 {
+	template <typename T>
+	T read_unaligned(const void* const ptr) noexcept
+	{
+		const auto* const bytes = static_cast<const std::uint8_t*>(ptr);
+		T val = 0;
+
+		for (std::size_t i = 0; i < sizeof(T); ++i)
+			val |= static_cast<T>(bytes[i]) << (i * 8);
+
+		return val;
+	}
+
 	bool guids_equal(const EFI_GUID& a, const EFI_GUID& b) noexcept
 	{
 		const auto* pa = reinterpret_cast<const std::uint64_t*>(&a);
@@ -46,7 +58,7 @@ namespace
 			}
 			else if (type == 9 && len >= 16) // Processor Local x2APIC
 			{
-				const auto flags = *reinterpret_cast<const std::uint32_t*>(ptr + 8);
+				const auto flags = read_unaligned<std::uint32_t>(ptr + 8);
 				if ((flags & 1) != 0)
 					++cpus;
 			}
@@ -88,10 +100,11 @@ namespace
 			if (xsdt->Length >= sizeof(EFI_ACPI_DESCRIPTION_HEADER))
 			{
 				const auto count = (xsdt->Length - sizeof(EFI_ACPI_DESCRIPTION_HEADER)) / sizeof(std::uint64_t);
-				const auto* entries = reinterpret_cast<const std::uint64_t*>(xsdt + 1);
+				const auto* entries = reinterpret_cast<const std::uint8_t*>(xsdt + 1);
 				for (std::size_t i = 0; i < count; ++i)
 				{
-					const auto* hdr = reinterpret_cast<const EFI_ACPI_DESCRIPTION_HEADER*>(static_cast<std::uintptr_t>(entries[i]));
+					const auto addr = read_unaligned<std::uint64_t>(entries + i * sizeof(std::uint64_t));
+					const auto* hdr = reinterpret_cast<const EFI_ACPI_DESCRIPTION_HEADER*>(static_cast<std::uintptr_t>(addr));
 					if (hdr && hdr->Signature == EFI_ACPI_2_0_MULTIPLE_APIC_DESCRIPTION_TABLE_SIGNATURE)
 						return count_madt_cpus(hdr);
 				}
@@ -104,10 +117,11 @@ namespace
 			if (rsdt->Length >= sizeof(EFI_ACPI_DESCRIPTION_HEADER))
 			{
 				const auto count = (rsdt->Length - sizeof(EFI_ACPI_DESCRIPTION_HEADER)) / sizeof(std::uint32_t);
-				const auto* entries = reinterpret_cast<const std::uint32_t*>(rsdt + 1);
+				const auto* entries = reinterpret_cast<const std::uint8_t*>(rsdt + 1);
 				for (std::size_t i = 0; i < count; ++i)
 				{
-					const auto* hdr = reinterpret_cast<const EFI_ACPI_DESCRIPTION_HEADER*>(static_cast<std::uintptr_t>(entries[i]));
+					const auto addr = read_unaligned<std::uint32_t>(entries + i * sizeof(std::uint32_t));
+					const auto* hdr = reinterpret_cast<const EFI_ACPI_DESCRIPTION_HEADER*>(static_cast<std::uintptr_t>(addr));
 					if (hdr && hdr->Signature == EFI_ACPI_2_0_MULTIPLE_APIC_DESCRIPTION_TABLE_SIGNATURE)
 						return count_madt_cpus(hdr);
 				}

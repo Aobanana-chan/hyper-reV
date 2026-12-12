@@ -51,8 +51,7 @@ std::uint64_t vmexit::detour(const std::uint64_t a1, const std::uint64_t a2,
 
 	// orig_handler resets tlb_control while it runs, so a pending slat flush
 	// (think hook add/remove on another cpu) has to be applied on the way out
-	if (vcpu::curr_id() < vcpu::count())
-		slat::cache::handle();
+	slat::cache::handle();
 
 	if (handle_vmexit(regs))
 		arch::set_guest_regs(a1, a2, regs);

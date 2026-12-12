@@ -78,7 +78,7 @@ arch::slat_pte* slat::cr3::find_split_leaf(const ::cr3 slat_cr3, const phys_addr
 	return &pt[va.pte];
 }
 
-bool slat::cr3::merge(const ::cr3 slat_cr3, const phys_addr gpa) noexcept
+bool slat::cr3::merge(const ::cr3 slat_cr3, const phys_addr gpa, void** const detached_pt) noexcept
 {
 	const virt_addr va{ .val = gpa };
 
@@ -110,6 +110,11 @@ bool slat::cr3::merge(const ::cr3 slat_cr3, const phys_addr gpa) noexcept
 	auto& large = reinterpret_cast<arch::slat_pde_2mb&>(pde);
 	arch::slat_init_merge_pde(large, pt[va.pte]);
 
-	mem::page::free(mem::map_phys(pt_phys));
+	auto* const pt_map = mem::map_phys(pt_phys);
+	if (detached_pt)
+		*detached_pt = pt_map;
+	else
+		mem::page::free(pt_map);
+
 	return true;
 }
