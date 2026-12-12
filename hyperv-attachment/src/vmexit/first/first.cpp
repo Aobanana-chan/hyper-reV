@@ -17,6 +17,11 @@ namespace
 
 	void wipe_boot_img() noexcept
 	{
+		// boot_img is only valid once the attachment has been initialised with the
+		// boot_info (see first::init); never memset through a zero range.
+		if (!boot_img.base || !boot_img.size)
+			return;
+
 		const auto img_base = mem::map_phys<std::uint8_t*>(boot_img.base);
 
 		cstd::crt::memset(img_base, 0, boot_img.size);

@@ -37,12 +37,24 @@ namespace
 
 		cstd::crt::memcpy(virt_img->as(), file_img->as(), hdrs_size);
 
+		// zero the parts of the image that are not backed by raw file data: the bytes
+		// between the end of the raw section data and the virtual section size (.bss
+		// and page padding).  the destination is a manually mapped buffer, not a
+		// loader zero-filled image, so leaving this uninitialised hands the attachment
+		// garbage for every zero-initialised global.
 		for (const auto& sec : file_img->sections())
 		{
 			const auto dest = virt_img->as() + sec.virtual_address;
 			const auto src = file_img->as<const std::uint8_t*>() + sec.pointer_to_raw_data;
 
-			cstd::crt::memcpy(dest, src, sec.size_of_raw_data);
+			const std::size_t raw_size = sec.size_of_raw_data;
+			const std::size_t virt_size = sec.virtual_size;
+
+			if (raw_size)
+				cstd::crt::memcpy(dest, src, raw_size);
+
+			if (virt_size > raw_size)
+				cstd::crt::memset(dest + raw_size, 0, virt_size - raw_size);
 		}
 
 		const std::uintptr_t hva_base = hva_identity_map_base() + base_addr;

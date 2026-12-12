@@ -14,7 +14,7 @@ using handler_fn = std::uint64_t(*)(std::uint64_t, std::uint64_t, std::uint64_t,
 namespace
 {
 	handler_fn orig_handler = nullptr;
-	
+
 	bool handle_vmexit(guest_regs& regs) noexcept
 	{
 		switch (arch::exit_reason())
@@ -37,6 +37,7 @@ namespace
 void vmexit::init(const boot_info& bi)
 {
 	orig_handler = reinterpret_cast<handler_fn>(bi.orig_vmexit_handler);
+	first::init(bi);
 }
 
 std::uint64_t vmexit::detour(const std::uint64_t a1, const std::uint64_t a2,
